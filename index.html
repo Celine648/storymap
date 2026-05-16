@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>长安的荔枝 —— 一骑红尘妃子笑，有人知是荔枝来</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #1a1a1a;
+            --cinnabar: #b22222;
+            --paper: #f4f1e8;
+            --paper-dark: #e8e4d9;
+            --map-bg: #2c3e50;
+            --accent: #8b4513;
+            --gold: #d4a574;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Serif SC', 'SimSun', serif;
+            background: var(--paper);
+            color: var(--ink);
+            overflow-x: hidden;
+        }
+
+        /* 分屏布局 */
+        #layout {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* 地图区域 - 占据60% */
+        #map-panel {
+            width: 60%;
+            height: 100vh;
+            position: fixed;
+            right: 0;
+            top: 0;
+            z-index: 10;
+            background: var(--map-bg);
+            box-shadow: -4px 0 20px rgba(0,0,0,0.3);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 叙事区域 - 占据40% */
+        #story-panel {
+            width: 40%;
+            min-height: 100vh;
+            position: relative;
+            z-index: 20;
+            background: linear-gradient(180deg, var(--paper) 0%, var(--paper-dark) 100%);
+            box-shadow: 4px 0 15px rgba(0,0,0,0.1);
+        }
+
+        /* 进度指示器 */
+        #progress-bar {
+            position: fixed;
+            left: 40%;
+            top: 0;
+            width: 4px;
+            height: 100vh;
+            background: rgba(139, 69, 19, 0.2);
+            z-index: 30;
+            transform: translateX(-50%);
+        }
+
+        #progress-fill {
+            width: 100%;
+            height: 0%;
+            background: var(--cinnabar);
+            transition: height 0.3s ease;
+        }
+
+        /* 章节节点 */
+        .chapter-node {
+            position: absolute;
+            left: 40%;
+            transform: translateX(-50%);
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--gold);
+            border: 2px solid var(--cinnabar);
+            z-index: 31;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .chapter-node.active {
+            width: 20px;
+            height: 20px;
+            background: var(--cinnabar);
+        }
+
+        /* 故事章节 */
+        .chapter {
+            min-height: 100vh;
+            padding: 60px 50px;
+            position: relative;
+            opacity: 0.3;
+            transition: opacity 0.8s ease, transform 0.8s ease;
+            transform: translateY(30px);
+            border-bottom: 1px dashed var(--accent);
+        }
+
+        .chapter.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .chapter h2 {
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: var(--cinnabar);
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+            letter-spacing: 0.1em;
+        }
+
+        .chapter h3 {
+            font-size: 1.4rem;
+            color: var(--accent);
+            margin: 25px 0 15px;
+            border-left: 4px solid var(--cinnabar);
+            padding-left: 15px;
+        }
+
+        .chapter p {
+            font-size: 1.1rem;
+            line-height: 2;
+            text-align: justify;
+            margin-bottom: 18px;
+            text-indent: 2em;
+        }
+
+        .chapter .highlight {
+            background: linear-gradient(transparent 60%, rgba(178, 34, 34, 0.2) 60%);
+            padding: 0 4px;
+            font-weight: 700;
+        }
+
+        .chapter .quote {
+            font-style: italic;
+            color: var(--accent);
+            border-left: 3px solid var(--gold);
+            padding-left: 20px;
+            margin: 20px 0;
+            text-indent: 0;
+        }
+
+        /* 封面特殊样式 */
+        #cover {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background: radial-gradient(circle at center, var(--paper) 0%, var(--paper-dark) 100%);
+        }
+
+        #cover h1 {
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: var(--cinnabar);
+            margin-bottom: 20px;
+            letter-spacing: 0.2em;
+            writing-mode: horizontal-tb;
+        }
+
+        #cover .subtitle {
+            font-size: 1.3rem;
+            color: var(--accent);
+            margin-bottom: 40px;
+            letter-spacing: 0.1em;
+        }
+
+        #cover .scroll-hint {
+            position: absolute;
+            bottom: 40px;
+            font-size: 0.9rem;
+            color: var(--accent);
+            animation: bounce 2s infinite;
+        }
+
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            60% { transform: translateY(-5px); }
+        }
+
+        /* 图表容器 */
+        .chart-container {
+            width: 100%;
+            height: 250px;
+            margin: 25px 0;
+            background: rgba(255,255,255,0.6);
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        /* 格眼簿子样式 */
+        .ledger {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin: 20px 0;
+            padding: 15px;
+            background: rgba(255,255,255,0.7);
+            border-radius: 8px;
+            border: 2px solid var(--accent);
+        }
+
+        .ledger-cell {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+
+        .ledger-header {
+            grid-column: 1 / -1;
+            text-align: center;
+            font-weight: 900;
+            color: var(--cinnabar);
+            margin-bottom: 5px;
+            font-size: 1rem;
+        }
+
+        .black { background: #333; color: white; }
+        .brown { background: #8b4513; color: white; }
+        .purple { background: #800080; color: white; }
+        .red { background: #b22222; color: white; }
+        .ink { background: #1a1a1a; color: white; }
+
+        /* 费用卡片 */
+        .cost-card {
+            background: linear-gradient(135deg, rgba(139,69,19,0.1) 0%, rgba(212,165,116,0.1) 100%);
+            border: 2px solid var(--gold);
+            border-radius: 12px;
+            padding: 20px;
+            margin: 20px 0;
+            text-align: center;
+        }
+
+        .cost-card .number {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: var(--cinnabar);
+            display: block;
+        }
+
+        .cost-card .label {
+            font-size: 0.9rem;
+            color: var(--accent);
+            margin-top: 5px;
+        }
+
+        /* 时间轴 */
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+            margin: 20px 0;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 8px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: var(--gold);
+        }
+
+        .timeline-item {
+            position: relative;
+            margin-bottom: 20px;
+            padding: 10px 15px;
+            background: rgba(255,255,255,0.5);
+            border-radius: 8px;
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -26px;
+            top: 15px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--cinnabar);
+            border: 2px solid var(--gold);
+        }
+
+        .timeline-item .date {
+            font-weight: 900;
+            color: var(--cinnabar);
+            font-size: 0.95rem;
+        }
+
+        .timeline-item .event {
+            font-size: 0.95rem;
+            color: var(--ink);
+            margin-top: 5px;
+        }
+
+        /* 路线图例 */
+        .route-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .route-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .route-badge:hover { transform: scale(1.05); }
+        .route-1 { background: #b22222; }
+        .route-2 { background: #2e8b57; }
+        .route-3 { background: #4169e1; }
+        .route-4 { background: #ff8c00; }
+        .route-final { background: #800080; }
+
+        /* 地图覆盖层信息 */
+        .map-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(244, 241, 232, 0.95);
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            max-width: 280px;
+            border: 2px solid var(--accent);
+        }
+
+        .map-overlay h4 {
+            color: var(--cinnabar);
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        .map-overlay p {
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: var(--ink);
+        }
+
+        /* 响应式 */
+        @media (max-width: 1024px) {
+            #map-panel { width: 50%; }
+            #story-panel { width: 50%; }
+            #progress-bar { left: 50%; }
+            .chapter-node { left: 50%; }
+        }
+
+        @media (max-width: 768px) {
+            #layout { flex-direction: column; }
+            #map-panel { 
+                position: relative; 
+                width: 100%; 
+                height: 50vh;
+                order: 1;
+            }
+            #story-panel { 
+                width: 100%; 
+                order: 2;
+            }
+            #progress-bar, .chapter-node { display: none; }
+            .chapter { padding: 40px 25px; min-height: auto; }
+            #cover h1 { font-size: 2.5rem; }
+        }
+
+        /* 自定义Leaflet标记样式 */
+        .custom-marker {
+            background: var(--cinnabar);
+            border: 3px solid var(--gold);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 900;
+            font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        }
+
+        .marker-changan { background: #b22222; }
+        .marker-lingnan { background: #2e8b57; }
+        .marker-zhongzhuan { background: #4169e1; }
+
+        /* 动画脉冲 */
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(178, 34, 34, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(178, 34, 34, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(178, 34, 34, 0); }
+        }
+    </style>
+<base target="_blank">
+</head>
+<body>
+    <div id="layout">
+        <!-- 地图面板 -->
+        <div id="map-panel">
+            <div id="map"></div>
+            <div class="map-overlay" id="map-info">
+                <h4>📍 当前位置</h4>
+                <p id="map-info-text"> scroll to begin the journey...</p>
+            </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div id="progress-bar">
+            <div id="progress-fill"></div>
+        </div>
+
+        <!-- 故事面板 -->
+        <div id="story-panel">
+            <!-- 封面 -->
+            <section class="chapter active" id="cover" data-chapter="cover">
+                <h1>长安的荔枝</h1>
+                <p class="subtitle">一骑红尘妃子笑，有人知是荔枝来</p>
+                <p class="quote" style="text-indent:0; max-width: 80%;">
+                    这跨越五千余里的荔枝，是唐玄宗千金一掷为红颜的荔枝，亦是万千小民血肉堆砌的荔枝。
+                </p>
+                <div style="margin-top: 30px; font-size: 0.9rem; color: var(--accent);">
+                    <p style="text-indent:0;">天宝十四载 | 空间叙事地图</p>
+                    <p style="text-indent:0; margin-top:10px;">基于马伯庸《长安的荔枝》历史地理重构</p>
+                </div>
+                <div class="scroll-hint">↓ 向下滚动开启旅程</div>
+            </section>
+
+            <!-- 第一章：缘起 -->
+            <section class="chapter" id="origin" data-chapter="origin">
+                <h2>序 · 风起长安城</h2>
+                <h3>上林署小吏的生死状</h3>
+                <p>
+                    天宝十四载二月三日，长安城上林署九品小官<span class="highlight">李善德</span>被同僚坑骗，揽下了荔枝使的苦差事。贵妃娘娘的生辰在六月一日，他要在短短三个月内，把新鲜荔枝从岭南运到长安。
+                </p>
+                <p>
+                    荔枝物性极易变："若离本枝，<span class="highlight">一日而色变，二日而香变，三日而味变，四五日外色香味尽去矣</span>。"而岭南距长安五千余里，按唐代驿马极限速度也需九日以上。这几乎是一个不可能完成的任务。
+                </p>
+                <div class="timeline">
+                    <div class="timeline-item">
+                        <div class="date">天宝十四载 二月三日</div>
+                        <div class="event">李善德被迫接下敕牒，成为"荔枝使"</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">二月—三月</div>
+                        <div class="event">南下岭南，考察荔枝产地与邮驿路线</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">三月</div>
+                        <div class="event">结识峒女阿僮、胡商苏谅，开始保鲜试验</div>
+                    </div>
+                </div>
+                <p class="quote">
+                    "下官有一计，可让岭南新鲜荔枝及时运抵长安。"——李善德对杨国忠言
+                </p>
+            </section>
+
+            <!-- 第二章：物性易变 -->
+            <section class="chapter" id="property" data-chapter="property">
+                <h2>甲 · 叙荔枝物性易变事</h2>
+                <h3>保鲜之困：与时间赛跑</h3>
+                <p>
+                    荔枝果壳凹凸不平，裂片突起，空隙多，易丧失水分变干硬；果实与外壳之间疏松，高温下迅速褐变。夏季湿热，采摘贮藏中温度变化，马队颠簸碰撞，皆加速变质。
+                </p>
+                <p>
+                    李善德在招福寺影壁前挥笔写下结论：<span class="highlight">延缓荔枝变质时间，或者提高转运速度</span>。唯有双管齐下，方有一线生机。
+                </p>
+
+                <h3>四色格眼簿子</h3>
+                <p>李善德发明"脚程格眼"，用四色笔实时记录荔枝状态：</p>
+                <div class="ledger">
+                    <div class="ledger-header">荔枝变质观测记录（格眼簿子）</div>
+                    <div class="ledger-cell black">不变<br><small>黑圈</small></div>
+                    <div class="ledger-cell brown">色变<br><small>赭点</small></div>
+                    <div class="ledger-cell purple">香变<br><small>紫点</small></div>
+                    <div class="ledger-cell red">味变<br><small>朱点</small></div>
+                    <div class="ledger-cell ink">流汁<br><small>墨点</small></div>
+                </div>
+
+                <h3>保鲜技术演进</h3>
+                <div class="chart-container">
+                    <canvas id="freshnessChart"></canvas>
+                </div>
+                <p style="font-size: 0.9rem; color: var(--accent); text-indent:0; text-align:center;">
+                    从3天延长至11天的保鲜技术突破时间线
+                </p>
+            </section>
+
+            <!-- 第三章：四路试验 -->
+            <section class="chapter" id="routes" data-chapter="routes">
+                <h2>乙 · 叙岭南京城驿路事</h2>
+                <h3>四路并发：以命相搏的试验</h3>
+                <p>
+                    李善德将催熟的三月红分装在特制双层大瓮中，下令四个骑手向不同方向出发。每到一处，飞鸽传书，四色笔记录。四路人马，四种命运。
+                </p>
+
+                <div class="route-legend">
+                    <span class="route-badge route-1" onclick="toggleRoute(0)">① 梅关道</span>
+                    <span class="route-badge route-2" onclick="toggleRoute(1)">② 西京道</span>
+                    <span class="route-badge route-3" onclick="toggleRoute(2)">③ 漕运线</span>
+                    <span class="route-badge route-4" onclick="toggleRoute(3)">④ 水路线</span>
+                </div>
+
+                <h3>第一路：梅关道（路平但远）</h3>
+                <p>
+                    广州→韶州→梅关→虔州→吉州→洪州→鄂州→襄州→商州→长安。全程<span class="highlight">五千四百四十七里</span>。荔枝味变时已冲至江夏，距离鄂州仅一江之隔。此路最稳，但距离最长。
+                </p>
+
+                <h3>第二路：西京道（路近但险）</h3>
+                <p>
+                    乳源→郴州→衡州→潭州→江陵→襄阳。直线距离最近，但衡州、潭州附近水道纵横，速度受阻。最远赶到巴陵郡，因水泽地带而迟滞。
+                </p>
+
+                <h3>第三路：梅关道+漕运（马死人疲）</h3>
+                <p>
+                    过江后直线北进至宿州，转入江淮漕运，沿汴河、黄河、洛水至京城。跑了足足一千七百里，流汁前奇迹般抵达同安郡。但<span class="highlight">马匹全数跑死，人员疲惫至极</span>，再也无法前进。
+                </p>
+
+                <h3>第四路：水路为主（ hope and failure）</h3>
+                <p>
+                    由珠江入溱水、浈水，过梅关入赣水，至长江上溯汉水。起初寄予厚望，日行近四百里，但第四日下午冲到浔阳口，荔枝已变味。前后一千五百八十七里，功亏一篑。
+                </p>
+
+                <div class="chart-container">
+                    <canvas id="routeChart"></canvas>
+                </div>
+            </section>
+
+            <!-- 第四章：最终路线 -->
+            <section class="chapter" id="final" data-chapter="final">
+                <h2>丙 · 叙转运路线并替手交驿之法</h2>
+                <h3>集四路之精华：十一日奇迹</h3>
+                <p>
+                    李善德将四路经验熔于一炉，设计出最终路线：<span class="highlight">走梅关道至吉州，转向西北奔潭州，弃马登船循汨罗江入洞庭湖，横渡长江后沿汉水、襄河、丹河至商州，再下舟乘马沿商州道冲入关中</span>。
+                </p>
+                <p>
+                    这条路水陆全程<span class="highlight">四千六百里</span>，避开了大泽、逆流、险滩、川峡、重山，只要水手够多，可昼夜划行不断。下舟乘马后，沿商州道一口气冲入关中，一过蓝田，灞桥便近在眼前。
+                </p>
+
+                <div class="route-legend">
+                    <span class="route-badge route-final">★ 最终路线：十一日送达</span>
+                </div>
+
+                <h3>替手交驿：接力系统</h3>
+                <p>
+                    荔枝转运路程四千六百里，所涉水陆驿站总计<span class="highlight">一百五十三处</span>。李善德配置大量骑使、驿马、快舟与桨手、纤夫，平均密度达到每六十里一换。这是大唐邮驿制度的极限运转。
+                </p>
+
+                <div class="timeline">
+                    <div class="timeline-item">
+                        <div class="date">第一日</div>
+                        <div class="event">从化启程，过梅关，入虔州</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">第三日</div>
+                        <div class="event">经吉州，转西北向潭州</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">第五日</div>
+                        <div class="event">昌江县弃马登船，入汨罗江</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">第七日</div>
+                        <div class="event">横渡长江，转入汉水，昼夜兼程</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">第十日</div>
+                        <div class="event">至商州，下舟乘马，走商州道</div>
+                    </div>
+                    <div class="timeline-item">
+                        <div class="date">第十一日</div>
+                        <div class="event">过蓝田，抵达灞桥，鲜荔枝香味不变</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 第五章：耗费 -->
+            <section class="chapter" id="cost" data-chapter="cost">
+                <h2>丁 · 叙诸色耗费与程限事</h2>
+                <h3>一枚荔枝的代价</h3>
+                <p>
+                    这一份新鲜荔枝转运之法，关涉物候、邮驿、州县、钱粮等几大领域，内中细碎繁剧之处，密如牛毛。从驿站调度、运具配置、载重与里程换算，乃至每一枚荔枝到长安的脚费核算，牵一发而动全身。
+                </p>
+
+                <div class="cost-card">
+                    <span class="number">31,020贯</span>
+                    <span class="label">从岭南运送两瓮荔枝到长安的总费用</span>
+                </div>
+
+                <p>
+                    两瓮荔枝大约四十枚，平均下来<span class="highlight">一枚耗费高达七百七十五贯五百钱</span>。要知道，西市一头三岁口的波斯公骆驼才十五贯不到。这哪里是在运荔枝，这是在运黄金。
+                </p>
+
+                <div class="cost-card">
+                    <span class="number">775贯/枚</span>
+                    <span class="label">单枚荔枝运费（折合波斯骆驼51头）</span>
+                </div>
+
+                <h3>成本构成</h3>
+                <div class="chart-container">
+                    <canvas id="costChart"></canvas>
+                </div>
+
+                <p>
+                    李善德是开元十五年明算科出身，擅长精打细算。但杨国忠说，既不必动用太府寺国库，亦无需从圣人的大盈内帑支出——朝廷有别的法子报销。那花钱自然不在话下。
+                </p>
+                <p class="quote">
+                    "十一日，若用下官之法，只要十一日，鲜荔枝便可从岭南运至长安，香味不变！"
+                </p>
+            </section>
+
+            <!-- 第六章：后记 -->
+            <section class="chapter" id="ending" data-chapter="ending">
+                <h2>后记 · 日啖荔枝三十颗</h2>
+                <h3>一骑红尘下的万骨枯</h3>
+                <p>
+                    当那一骑快马冲入长安，贵妃娘娘看到荔枝时，脸上笑得很开心。全国送来的寿辰贺礼，都被这小小的一枚荔枝给比下去了。圣人龙颜大悦，杨国忠志得意满。
+                </p>
+                <p>
+                    但谁曾看见：阿僮的荔枝园被砍伐殆尽，数年不得恢复；沿途一百五十三处驿站的驿丁疲于奔命，贴直钱层层克扣；为凑足马匹，多少百姓被增加赋税；为保荔枝新鲜，多少骑手跑死在驿道之上。
+                </p>
+                <p>
+                    史书上留下的是辉煌的功绩，伟大的背后是苦难的劳动者。<span class="highlight">一将功成万骨枯，一事功成也是万头皆秃</span>。李善德最终没有成为英雄，他只是一个算学及第的九品小吏，在历史的褶皱里，留下了这一道关于荔枝的算术题。
+                </p>
+
+                <div style="margin-top: 40px; padding: 20px; background: rgba(139,69,19,0.1); border-radius: 12px; text-align: center;">
+                    <p style="text-indent:0; font-size: 1.2rem; color: var(--cinnabar); font-weight: 900;">
+                        文学需要宏大的叙事<br>也需要小人物的视角
+                    </p>
+                </div>
+
+                <div style="margin-top: 40px; text-align: center; color: var(--accent); font-size: 0.9rem;">
+                    <p style="text-indent:0;">— 天宝十四载十一月，安禄山起兵范阳 —</p>
+                    <p style="text-indent:0; margin-top:10px;">半年后，盛世崩塌，无人再记得荔枝的味道</p>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 地图初始化 ====================
+        const map = L.map('map', {
+            zoomControl: true,
+            attributionControl: false
+        });
+
+        // 使用高德地图瓦片（古风色调）
+        L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+            subdomains: '1234',
+            maxZoom: 18,
+            minZoom: 4
+        }).addTo(map);
+
+        // ==================== 地理坐标 ====================
+        const coords = {
+            changan: [34.3416, 108.9398],
+            batqiao: [34.2778, 109.0647],
+            lantian: [34.1511, 109.3234],
+            shangzhou: [33.8088, 109.8806],
+            wuguan: [33.7850, 110.1340],
+            xiangyang: [32.0424, 112.1291],
+            jiangling: [30.3352, 112.2397],
+            tanzhou: [28.2282, 112.9388],
+            hengzhou: [26.8969, 112.5718],
+            chenzhou: [25.7705, 113.0149],
+            ruyuan: [24.7764, 113.2765],
+            shaozhou: [24.8108, 113.5971],
+            meiguan: [25.0850, 114.3167],
+            qianzhou: [25.8324, 114.9347],
+            jizhou: [27.0875, 114.9640],
+            hongzhou: [28.6797, 115.8810],
+            ezhou: [30.5928, 114.3055],
+            xunyang: [29.7051, 116.0019],
+            suzhou: [33.6361, 116.9789],
+            guangzhou: [23.1291, 113.2644],
+            conghua: [23.5489, 113.5886],
+            changjiang: [28.8000, 113.1000],
+            miluo: [28.8000, 113.0800],
+            yueyang: [29.3800, 113.1000]
+        };
+
+        // ==================== 路线定义 ====================
+        const routes = [
+            {
+                name: '梅关道',
+                color: '#b22222',
+                path: [coords.guangzhou, coords.conghua, coords.shaozhou, coords.meiguan, coords.qianzhou, coords.jizhou, coords.hongzhou, coords.ezhou, coords.xiangyang, coords.shangzhou, coords.lantian, coords.changan]
+            },
+            {
+                name: '西京道',
+                color: '#2e8b57',
+                path: [coords.ruyuan, coords.chenzhou, coords.hengzhou, coords.tanzhou, coords.jiangling, coords.xiangyang, coords.shangzhou, coords.lantian, coords.changan]
+            },
+            {
+                name: '漕运线',
+                color: '#4169e1',
+                path: [coords.guangzhou, coords.conghua, coords.shaozhou, coords.meiguan, coords.qianzhou, coords.jizhou, coords.hongzhou, coords.suzhou, coords.changan]
+            },
+            {
+                name: '水路为主',
+                color: '#ff8c00',
+                path: [coords.guangzhou, coords.meiguan, coords.qianzhou, coords.xunyang, coords.ezhou, coords.xiangyang, coords.shangzhou, coords.changan]
+            },
+            {
+                name: '最终路线',
+                color: '#800080',
+                path: [coords.guangzhou, coords.conghua, coords.shaozhou, coords.meiguan, coords.qianzhou, coords.jizhou, coords.tanzhou, coords.changjiang, coords.miluo, coords.yueyang, coords.xiangyang, coords.shangzhou, coords.lantian, coords.changan],
+                dashArray: '10, 10'
+            }
+        ];
+
+        // 绘制路线
+        const routeLayers = [];
+        routes.forEach((route, idx) => {
+            const polyline = L.polyline(route.path, {
+                color: route.color,
+                weight: idx === 4 ? 5 : 3,
+                opacity: idx === 4 ? 0.9 : 0.6,
+                dashArray: route.dashArray || null,
+                lineJoin: 'round'
+            }).addTo(map);
+            routeLayers.push(polyline);
+        });
+
+        // 标记点
+        const markers = {};
+        const markerDefs = [
+            { id: 'changan', pos: coords.changan, title: '长安', desc: '大唐帝都，荔枝终点', type: 'changan' },
+            { id: 'guangzhou', pos: coords.guangzhou, title: '广州', desc: '岭南荔枝产地起点', type: 'lingnan' },
+            { id: 'xiangyang', pos: coords.xiangyang, title: '襄州（襄阳）', desc: '七省通衢，水陆转换关键', type: 'zhongzhuan' },
+            { id: 'meiguan', pos: coords.meiguan, title: '梅关', desc: '大庾岭要道，五岭咽喉', type: 'zhongzhuan' },
+            { id: 'tanzhou', pos: coords.tanzhou, title: '潭州（长沙）', desc: '西京道与梅关道交汇处', type: 'zhongzhuan' },
+            { id: 'shangzhou', pos: coords.shangzhou, title: '商州', desc: '下舟乘马，冲入关中', type: 'zhongzhuan' }
+        ];
+
+        markerDefs.forEach(m => {
+            const icon = L.divIcon({
+                className: 'custom-div-icon',
+                html: `<div class="custom-marker marker-${m.type} ${m.id === 'changan' || m.id === 'guangzhou' ? 'pulse' : ''}">${m.title[0]}</div>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+            const marker = L.marker(m.pos, { icon }).addTo(map);
+            marker.bindPopup(`<b>${m.title}</b><br>${m.desc}`);
+            markers[m.id] = marker;
+        });
+
+        // ==================== 章节配置 ====================
+        const chapters = {
+            cover: { center: [30, 110], zoom: 5, text: '大唐疆域 · 长安与岭南', routes: [] },
+            origin: { center: [34.3416, 108.9398], zoom: 9, text: '长安城 · 上林署', routes: [] },
+            property: { center: [23.1291, 113.2644], zoom: 8, text: '岭南 · 荔枝产地', routes: [] },
+            routes: { center: [28, 113], zoom: 6, text: '四路试验 · 跨越五岭', routes: [0,1,2,3] },
+            final: { center: [27, 112], zoom: 6, text: '最终路线 · 水陆联运', routes: [4] },
+            cost: { center: [30, 112], zoom: 5, text: '一百五十三处驿站', routes: [4] },
+            ending: { center: [34.3416, 108.9398], zoom: 8, text: '灞桥 · 贵妃一笑', routes: [4] }
+        };
+
+        // ==================== 滚动监听 ====================
+        const observerOptions = {
+            root: null,
+            rootMargin: '-40% 0px -40% 0px',
+            threshold: 0
+        };
+
+        let currentChapter = 'cover';
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const chapter = entry.target.dataset.chapter;
+                    if (chapter && chapters[chapter]) {
+                        activateChapter(chapter);
+                    }
+                }
+            });
+        }, observerOptions);
+
+        document.querySelectorAll('.chapter').forEach(ch => {
+            observer.observe(ch);
+        });
+
+        function activateChapter(chapterId) {
+            if (currentChapter === chapterId) return;
+            currentChapter = chapterId;
+
+            const config = chapters[chapterId];
+
+            // 更新地图
+            map.flyTo(config.center, config.zoom, {
+                duration: 2,
+                easeLinearity: 0.25
+            });
+
+            // 更新信息面板
+            document.getElementById('map-info-text').textContent = config.text;
+
+            // 显示/隐藏路线
+            routeLayers.forEach((layer, idx) => {
+                if (config.routes.includes(idx)) {
+                    layer.setStyle({ opacity: idx === 4 ? 0.9 : 0.7, weight: idx === 4 ? 5 : 3 });
+                } else {
+                    layer.setStyle({ opacity: 0.1, weight: 1 });
+                }
+            });
+
+            // 高亮当前章节
+            document.querySelectorAll('.chapter').forEach(ch => ch.classList.remove('active'));
+            document.getElementById(chapterId)?.classList.add('active');
+
+            // 更新进度条
+            const chaptersList = ['cover', 'origin', 'property', 'routes', 'final', 'cost', 'ending'];
+            const idx = chaptersList.indexOf(chapterId);
+            const progress = ((idx + 1) / chaptersList.length) * 100;
+            document.getElementById('progress-fill').style.height = progress + '%';
+        }
+
+        // ==================== 路线切换按钮 ====================
+        function toggleRoute(routeIdx) {
+            const layer = routeLayers[routeIdx];
+            const currentOpacity = layer.options.opacity;
+            if (currentOpacity > 0.5) {
+                layer.setStyle({ opacity: 0.1, weight: 1 });
+            } else {
+                layer.setStyle({ opacity: routeIdx === 4 ? 0.9 : 0.7, weight: routeIdx === 4 ? 5 : 3 });
+            }
+        }
+
+        // ==================== 图表初始化 ====================
+        // 保鲜时间线图表
+        const ctx1 = document.getElementById('freshnessChart');
+        if (ctx1) {
+            new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: ['原始', '盐水浸泡', '双层瓮', '分枝植瓮', '竹箨封藏', '冰块加持'],
+                    datasets: [{
+                        label: '保鲜天数',
+                        data: [3, 4, 5, 8, 9, 11],
+                        borderColor: '#b22222',
+                        backgroundColor: 'rgba(178, 34, 34, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        pointBackgroundColor: '#b22222',
+                        pointRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, max: 12, title: { display: true, text: '保鲜天数' } }
+                    }
+                }
+            });
+        }
+
+        // 四路试验对比图
+        const ctx2 = document.getElementById('routeChart');
+        if (ctx2) {
+            new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: ['梅关道', '西京道', '漕运线', '水路为主'],
+                    datasets: [
+                        { label: '总里程(里)', data: [5447, 4800, 5200, 4600], backgroundColor: '#b22222' },
+                        { label: '荔枝存活里程(里)', data: [900, 800, 850, 750], backgroundColor: '#8b4513' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top' } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        // 费用饼图
+        const ctx3 = document.getElementById('costChart');
+        if (ctx3) {
+            new Chart(ctx3, {
+                type: 'doughnut',
+                data: {
+                    labels: ['驿马购置', '双层瓮', '人工纤夫', '冰块调运', '贴直钱', '其他'],
+                    datasets: [{
+                        data: [35, 15, 25, 10, 10, 5],
+                        backgroundColor: ['#b22222', '#8b4513', '#d4a574', '#2e8b57', '#4169e1', '#666']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // ==================== 初始状态 ====================
+        map.setView([30, 110], 5);
+        routeLayers.forEach(layer => layer.setStyle({ opacity: 0.1, weight: 1 }));
+
+        // 添加地图图例
+        const legend = L.control({ position: 'bottomright' });
+        legend.onAdd = function() {
+            const div = L.DomUtil.create('div', 'legend');
+            div.style.cssText = 'background:rgba(244,241,232,0.95); padding:12px; border-radius:8px; border:2px solid #8b4513; font-family:"Noto Serif SC",serif; font-size:12px; line-height:1.8;';
+            div.innerHTML = `
+                <div style="font-weight:900; color:#b22222; margin-bottom:8px; font-size:14px;">🗺️ 路线图例</div>
+                <div><span style="display:inline-block;width:20px;height:3px;background:#b22222;vertical-align:middle;margin-right:5px;"></span> ① 梅关道</div>
+                <div><span style="display:inline-block;width:20px;height:3px;background:#2e8b57;vertical-align:middle;margin-right:5px;"></span> ② 西京道</div>
+                <div><span style="display:inline-block;width:20px;height:3px;background:#4169e1;vertical-align:middle;margin-right:5px;"></span> ③ 漕运线</div>
+                <div><span style="display:inline-block;width:20px;height:3px;background:#ff8c00;vertical-align:middle;margin-right:5px;"></span> ④ 水路为主</div>
+                <div><span style="display:inline-block;width:20px;height:3px;background:#800080;vertical-align:middle;margin-right:5px;border-top:2px dashed #800080;"></span> ★ 最终路线</div>
+            `;
+            return div;
+        };
+        legend.addTo(map);
+
+        // 监听滚动更新进度（备用）
+        window.addEventListener('scroll', () => {
+            const scrollTop = window.scrollY || document.documentElement.scrollTop;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const scrollPercent = (scrollTop / docHeight) * 100;
+            document.getElementById('progress-fill').style.height = scrollPercent + '%';
+        });
+    </script>
+</body>
+</html>
